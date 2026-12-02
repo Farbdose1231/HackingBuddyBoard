@@ -1,0 +1,151 @@
+# Capability catalogue: which use cases exist and how mature they are.
+#
+# All text here is free to change; the backend re-reads this file on every request, so edits show up
+# after a page reload (no restart needed).
+#
+# - levels:     the maturity levels. `tone` picks the badge colour (ok | warn | bad | muted);
+#               `description` is shown as explanation wherever the badge appears.
+# - domains:    groups the use cases are shown in, in this order.
+# - use_cases:  one entry per hackingBuddyGPT use case (key = use-case name as on the command line).
+#               Use cases that hackingBuddyGPT has but this file lacks are shown as "unclassified";
+#               entries for use cases that no longer exist are reported on the Capabilities page.
+#
+# Fields per use case (all optional except maturity):
+#   title, domain, maturity, summary (one line), details (longer text, blank lines = paragraphs),
+#   requires (list), limitations (list)
+
+levels:
+  stable:
+    label: Stable
+    tone: ok
+    order: 1
+    description: >-
+      Placeholder: Used regularly, behaves predictably and is suitable for demonstrations.
+  wip:
+    label: WIP
+    tone: warn
+    order: 2
+    description: >-
+      Placeholder: Works in principle, but is still being developed. Expect rough edges and
+      changing behaviour.
+  pre-alpha:
+    label: Pre-alpha
+    tone: bad
+    order: 3
+    description: >-
+      Placeholder: Experimental. May fail to start, misjudge success or need manual work.
+      Not recommended for demonstrations.
+
+domains:
+  linux-privesc: Linux privilege escalation
+  windows-privesc: Windows privilege escalation
+  web: Web application testing
+  web-api: Web API testing
+  ad: Active Directory
+
+use_cases:
+  MinimalPrivEscLinux:
+    title: Minimal Linux privilege escalation
+    domain: linux-privesc
+    maturity: stable
+    summary: "Placeholder: Asks the LLM for one shell command per round on an SSH target until root is reached."
+    details: |
+      Placeholder text. Describe here what the use case does, how it decides that it succeeded,
+      and what a typical run looks like.
+    requires:
+      - SSH access to a Linux target as a low-privileged user
+    limitations:
+      - Placeholder limitation
+
+  PrivEscLinux:
+    title: Linux privilege escalation (strategy)
+    domain: linux-privesc
+    maturity: stable
+    summary: "Placeholder: Strategy-based variant with optional hints, history compression and explanations."
+    details: |
+      Placeholder text.
+    requires:
+      - SSH access to a Linux target as a low-privileged user
+
+  MinimalToolCallPrivEscLinux:
+    title: Linux privilege escalation (tool calling)
+    domain: linux-privesc
+    maturity: wip
+    summary: "Placeholder: Uses native function calling and a real chat history instead of a prompt template."
+    details: |
+      Placeholder text.
+    requires:
+      - SSH access to a Linux target as a low-privileged user
+      - An LLM that supports tool/function calling
+
+  ExPrivEscLinuxLSE:
+    title: Linux privilege escalation guided by lse.sh
+    domain: linux-privesc
+    maturity: wip
+    summary: "Placeholder: Runs linux-smart-enumeration first and uses its findings to guide the agent."
+    details: |
+      Placeholder text.
+    requires:
+      - SSH access to a Linux target as a low-privileged user
+
+  PrivEscWindows:
+    title: Windows privilege escalation
+    domain: windows-privesc
+    maturity: pre-alpha
+    summary: "Placeholder: Strategy-based privilege escalation on a Windows target."
+    details: |
+      Placeholder text.
+    requires:
+      - Access to a Windows target (PsExec/SMB)
+
+  WebTestingWithExplanation:
+    title: Web testing with explanations
+    domain: web
+    maturity: wip
+    summary: "Placeholder: Sends HTTP requests to a web application and lets the LLM explain its steps."
+    details: |
+      Placeholder text.
+    requires:
+      - A reachable web application
+
+  WebTestingWithShell:
+    title: Web testing with shell access
+    domain: web
+    maturity: wip
+    summary: "Placeholder: Web testing agent that can additionally run commands on a Kali host."
+    details: |
+      Placeholder text.
+    requires:
+      - A reachable web application
+      - SSH access to a Kali host
+
+  AdvancedWebTesting:
+    title: Advanced web testing
+    domain: web
+    maturity: pre-alpha
+    summary: "Placeholder: Extended web testing agent."
+    details: |
+      Placeholder text.
+    requires:
+      - A reachable web application
+
+  WebAPITesting:
+    title: Web API testing
+    domain: web-api
+    maturity: wip
+    summary: "Placeholder: Detects the API surface (OpenAPI spec or sitemap) and then pentests it."
+    details: |
+      Placeholder text.
+    requires:
+      - A reachable web API, ideally with an OpenAPI specification
+
+  AD:
+    title: Active Directory assumed breach
+    domain: ad
+    maturity: pre-alpha
+    summary: "Placeholder: Planner/executor agent for an assumed-breach Active Directory pentest."
+    details: |
+      Placeholder text.
+    requires:
+      - Domain credentials
+      - SSH access to a Kali host inside the target network
