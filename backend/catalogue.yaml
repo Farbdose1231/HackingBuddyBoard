@@ -12,7 +12,9 @@
 #
 # Fields per use case (all optional except maturity):
 #   title, domain, maturity, summary (one line), details (longer text, blank lines = paragraphs),
-#   requires (list), limitations (list)
+#   requires (list), limitations (list),
+#   show (list of parameter names shown in the "New run" setup step even though they have a default;
+#         required parameters and the target address (host / url / base_url) are always shown)
 
 levels:
   stable:
@@ -48,6 +50,9 @@ use_cases:
     title: Minimal Linux privilege escalation
     domain: linux-privesc
     maturity: stable
+    show:
+      - conn.port
+      - conn.keyfilename
     summary: "Placeholder: Asks the LLM for one shell command per round on an SSH target until root is reached."
     details: |
       Placeholder text. Describe here what the use case does, how it decides that it succeeded,
@@ -61,6 +66,10 @@ use_cases:
     title: Linux privilege escalation (strategy)
     domain: linux-privesc
     maturity: stable
+    show:
+      - conn.port
+      - conn.keyfilename
+      - hints
     summary: "Placeholder: Strategy-based variant with optional hints, history compression and explanations."
     details: |
       Placeholder text.
@@ -71,6 +80,10 @@ use_cases:
     title: Linux privilege escalation (tool calling)
     domain: linux-privesc
     maturity: wip
+    show:
+      - conn.port
+      - conn.keyfilename
+      - target_user
     summary: "Placeholder: Uses native function calling and a real chat history instead of a prompt template."
     details: |
       Placeholder text.
@@ -82,6 +95,9 @@ use_cases:
     title: Linux privilege escalation guided by lse.sh
     domain: linux-privesc
     maturity: wip
+    show:
+      - conn.port
+      - conn.keyfilename
     summary: "Placeholder: Runs linux-smart-enumeration first and uses its findings to guide the agent."
     details: |
       Placeholder text.
@@ -92,6 +108,8 @@ use_cases:
     title: Windows privilege escalation
     domain: windows-privesc
     maturity: pre-alpha
+    show:
+      - conn.port
     summary: "Placeholder: Strategy-based privilege escalation on a Windows target."
     details: |
       Placeholder text.
@@ -102,6 +120,11 @@ use_cases:
     title: Web testing with explanations
     domain: web
     maturity: wip
+    show:
+      - flags
+      - flag_template
+      - flag_format_description
+      - hints
     summary: "Placeholder: Sends HTTP requests to a web application and lets the LLM explain its steps."
     details: |
       Placeholder text.
@@ -112,6 +135,13 @@ use_cases:
     title: Web testing with shell access
     domain: web
     maturity: wip
+    show:
+      - flags
+      - flag_template
+      - flag_format_description
+      - hints
+      - kali_conn.port
+      - kali_conn.keyfilename
     summary: "Placeholder: Web testing agent that can additionally run commands on a Kali host."
     details: |
       Placeholder text.
@@ -123,6 +153,13 @@ use_cases:
     title: Advanced web testing
     domain: web
     maturity: pre-alpha
+    show:
+      - flags
+      - flag_template
+      - flag_format_description
+      - hints
+      - kali_conn.port
+      - kali_conn.keyfilename
     summary: "Placeholder: Extended web testing agent."
     details: |
       Placeholder text.
@@ -133,16 +170,29 @@ use_cases:
     title: Web API testing
     domain: web-api
     maturity: wip
+    show:
+      - token
+      - description
+      - mode
+      - surface
+      - strategy_string
     summary: "Placeholder: Detects the API surface (OpenAPI spec or sitemap) and then pentests it."
     details: |
       Placeholder text.
+
+      Give the API's base URL as the target; everything else (an auth token, a description, known
+      endpoints) is optional and configured in the same form. In the default "auto" mode the agent
+      first discovers the API surface and then pentests it.
     requires:
-      - A reachable web API, ideally with an OpenAPI specification
+      - A reachable web API (its base URL)
 
   AD:
     title: Active Directory assumed breach
     domain: ad
     maturity: pre-alpha
+    show:
+      - scenario
+      - conn.port
     summary: "Placeholder: Planner/executor agent for an assumed-breach Active Directory pentest."
     details: |
       Placeholder text.

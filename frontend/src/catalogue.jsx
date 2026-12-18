@@ -5,7 +5,7 @@ export const catalogueOrEmpty = (c) => c ?? EMPTY;
 
 export function entryFor(catalogue, name) {
   return catalogueOrEmpty(catalogue).use_cases[name]
-    ?? { title: name, maturity: "unclassified", domain: null, summary: "", details: "", requires: [], limitations: [] };
+    ?? { title: name, maturity: "unclassified", domain: null, summary: "", details: "", requires: [], limitations: [], show: [] };
 }
 
 export function levelOf(catalogue, maturity) {

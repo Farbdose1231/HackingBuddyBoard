@@ -53,7 +53,8 @@ class Catalogue:
         self._cache = (mtime, data)
         return data, []
 
-    def build(self, use_case_names: list[str]) -> dict:
+    def build(self, use_cases: dict[str, list[str]]) -> dict:
+        """``use_cases`` maps every discovered use case to the names of its parameters."""
         data, problems = self._load()
 
         levels = {}
@@ -75,7 +76,7 @@ class Catalogue:
 
         described = data.get("use_cases") or {}
         entries = {}
-        for name in use_case_names:
+        for name, param_names in use_cases.items():
             raw = described.get(name) or {}
             maturity = str(raw.get("maturity", UNCLASSIFIED))
             if maturity not in levels:
@@ -93,7 +94,11 @@ class Catalogue:
                 "details": _text(raw.get("details")),
                 "requires": _str_list(raw.get("requires")),
                 "limitations": _str_list(raw.get("limitations")),
+                "show": [p for p in _str_list(raw.get("show")) if p in param_names],
             }
+            for p in _str_list(raw.get("show")):
+                if p not in param_names:
+                    problems.append(f"{name}: 'show' lists '{p}', but the use case has no such parameter.")
             if name not in described:
                 problems.append(f"{name} is not described in {self.path.name}.")
 

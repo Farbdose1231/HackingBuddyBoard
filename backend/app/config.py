@@ -7,6 +7,7 @@ PROJECT_DIR = BACKEND_DIR.parent.parent
 # so nothing inside the hackingBuddyGPT folder is ever modified.
 HBGPT_SRC = Path(os.environ.get("HBGPT_SRC", PROJECT_DIR / "hackingBuddyGPT" / "src"))
 RUNS_DIR = Path(os.environ.get("RUNS_DIR", BACKEND_DIR / "runs"))
+UPLOADS_DIR = Path(os.environ.get("UPLOADS_DIR", BACKEND_DIR / "uploads"))  # files uploaded for path parameters
 FRONTEND_DIST = BACKEND_DIR.parent / "frontend" / "dist"
 
 # Never write __pycache__ next to hackingBuddyGPT's sources.

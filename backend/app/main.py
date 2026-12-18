@@ -3,20 +3,23 @@ from . import config  # noqa: F401  (must be imported first: sets up PYTHONPATH)
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .catalogue import Catalogue
+from .file_params import augment_schema
 from .llm_test import test_connection
 from .report import SUCCESS_STATE, ReportGenerator, run_outcome, to_markdown
 from .connections import ConnectionStore
 from .runs import RunManager, seal_inherited_sockets
 from .schema import build_schema
 from .stats import RunStats
+from .uploads import MAX_FILE_SIZE, UploadStore
 
-manager = RunManager(config.RUNS_DIR)
+uploads = UploadStore(config.UPLOADS_DIR)
+manager = RunManager(config.RUNS_DIR, uploads)
 reports = ReportGenerator(config.RUNS_DIR)
 stats = RunStats(config.RUNS_DIR)
 AUTO_REPORT = True  # generate a report automatically when a run ends successfully
@@ -31,7 +34,7 @@ async def lifespan(_app):
 
 app = FastAPI(title="hackingBuddyGPT Web UI", lifespan=lifespan)
 connections = ConnectionStore(config.BACKEND_DIR / "connections.json")
-_schema = {uc["name"]: uc for uc in build_schema()}
+_schema = {uc["name"]: uc for uc in augment_schema(build_schema())}
 catalogue = Catalogue(config.BACKEND_DIR / "catalogue.yaml")
 
 
@@ -91,7 +94,7 @@ def use_cases():
 @app.get("/api/catalogue")
 def get_catalogue():
     """Maturity levels, domains and the human-written description of every use case (see catalogue.yaml)."""
-    return catalogue.build(list(_schema))
+    return catalogue.build({name: [p["name"] for p in uc["parameters"]] for name, uc in _schema.items()})
 
 
 @app.post("/api/runs")
@@ -111,6 +114,35 @@ async def start_run(req: StartRequest):
                                    (req.target_label or "").strip() or None)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+async def _read_body(request: Request) -> bytes:
+    if int(request.headers.get("content-length") or 0) > MAX_FILE_SIZE:
+        raise HTTPException(413, f"File is larger than {MAX_FILE_SIZE // (1024 * 1024)} MiB")
+    data = await request.body()
+    if not data:
+        raise HTTPException(422, "The file is empty")
+    return data
+
+
+@app.post("/api/uploads")
+async def create_upload(request: Request, name: str):
+    """Store a file for a path parameter (raw request body, file name in ?name=). Returns {id, files}."""
+    try:
+        return uploads.add(None, name, await _read_body(request))
+    except ValueError as e:
+        raise HTTPException(413, str(e))
+
+
+@app.post("/api/uploads/{upload_id}")
+async def add_to_upload(upload_id: str, request: Request, name: str):
+    """Add another file to an upload (parameters that take a folder)."""
+    try:
+        return uploads.add(upload_id, name, await _read_body(request))
+    except KeyError:
+        raise HTTPException(404, "Unknown upload")
+    except ValueError as e:
+        raise HTTPException(413, str(e))
 
 
 @app.get("/api/connections")

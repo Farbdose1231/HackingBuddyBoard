@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getConnections, startRun } from "../api.js";
-import Field from "../Field.jsx";
+import Field, { uploadLabel } from "../Field.jsx";
 import { MaturityBadge, UseCaseDetails, entryFor, groupByDomain, levelOf } from "../catalogue.jsx";
 import { Banner, Empty, Icon, Loading, Spinner } from "../ui.jsx";
 import { formatDateTime, plural, targetAddress } from "../util.js";
@@ -11,11 +11,16 @@ function loadSaved() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {}; } catch { return {}; }
 }
 
-// "conn.host" -> group "conn"; parameters without a dot go into "general"
-const groupOf = (name) => (name.includes(".") ? name.split(".")[0] : "general");
+// Top-level parameters that name the system under test (e.g. the web use cases' `host`). They have
+// defaults in hackingBuddyGPT, but a run must never silently go against one, so they are always shown.
+const TARGET_PARAMS = new Set(["host", "url", "base_url"]);
+const isTarget = (p) => TARGET_PARAMS.has(p.name);
+
+// "conn.host" -> group "conn"; target parameters join it; other parameters without a dot go into "general"
+const groupOf = (name) => (TARGET_PARAMS.has(name) ? "conn" : name.includes(".") ? name.split(".")[0] : "general");
 const GROUPS = {
-  conn: { title: "Target", icon: "target" },
-  kali_conn: { title: "Kali machine", icon: "server" },
+  conn: { title: "Target", icon: "target", hint: "The system the agent attacks." },
+  kali_conn: { title: "Kali machine", icon: "server", hint: "SSH login for the Kali host the agent runs its commands on, not for the target." },
   general: { title: "Options", icon: "sliders" },
   limits: { title: "Limits", icon: "clock" },
   log: { title: "Logging", icon: "file" },
@@ -152,18 +157,27 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
   const params = useMemo(() => (current?.parameters ?? []).filter((p) => !isLlm(p)), [current]);
   const usesLlm = (current?.parameters ?? []).some(isLlm);
   const required = params.filter((p) => p.required && p.type !== "bool");
-  const optional = params.filter((p) => !required.includes(p));
+  // shown in the setup step: required parameters, the target address, and what catalogue.yaml lists under
+  // `show` for this use case; everything else stays under advanced options
+  const shown = new Set(entryFor(catalogue, useCase).show ?? []);
+  const primary = params.filter((p) => required.includes(p) || isTarget(p) || shown.has(p.name));
+  const primaryGroups = useMemo(() => groupParams(primary), [primary.map((p) => p.name).join()]);
+  const optional = params.filter((p) => !primary.includes(p));
   const optionalGroups = useMemo(() => groupParams(optional), [optional.map((p) => p.name).join()]);
   const missing = required.filter((p) => !isSet(values[p.name]));
   const connection = connections?.find((c) => c.id === connectionId);
   const changedOptional = optional.filter((p) => isSet(values[p.name]));
+  // the value a parameter will actually run with: the entered one, else (for targets) the default
+  const effective = (p) => (isSet(values[p.name]) ? values[p.name] : isTarget(p) && p.default !== null ? String(p.default) : "");
+  // only this use case's parameters: values remembered from other use cases (e.g. conn.host) must not leak in
+  const address = targetAddress(Object.fromEntries(params.map((p) => [p.name, effective(p)]).filter(([, v]) => isSet(v))));
 
   // minimal configuration: only show the steps that need a decision
   const steps = [
     { key: "usecase", label: "Use case", ok: !!current && !current.error },
     // a single connection is picked automatically and only shown in the review
     ...(usesLlm && connections?.length !== 1 ? [{ key: "model", label: "Model", ok: !!connection }] : []),
-    ...(required.length ? [{ key: "setup", label: "Parameters", ok: missing.length === 0 }] : []),
+    ...(primary.length ? [{ key: "setup", label: "Setup", ok: missing.length === 0 }] : []),
     { key: "review", label: "Review", ok: true },
   ];
   const idx = Math.max(0, steps.findIndex((s) => s.key === step));
@@ -184,10 +198,10 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
       const config = {};
       const toSave = {};
       for (const p of params) {
-        const v = values[p.name];
+        const v = effective(p);
         if (!isSet(v)) continue;
         config[p.name] = p.type === "int" ? parseInt(v, 10) : p.type === "float" ? parseFloat(v) : v;
-        if (!p.secret) toSave[p.name] = v;
+        if (!p.secret && isSet(values[p.name])) toSave[p.name] = v; // defaults are not remembered
       }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...loadSaved(), ...toSave })); } catch {}
       try { localStorage.setItem("hbgpt-connection", connectionId); } catch {}
@@ -209,7 +223,7 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
 
   const entry = current && entryFor(catalogue, current.name);
   const level = entry && levelOf(catalogue, entry.maturity);
-  const showValue = (p) => (p.secret ? "••••••••" : String(values[p.name]));
+  const showValue = (p) => (p.secret ? "••••••••" : p.upload ? (uploadLabel(values[p.name]) ?? String(values[p.name])) : String(values[p.name]));
 
   return (
     <form onSubmit={next} className="wizard">
@@ -257,17 +271,29 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
         {active.key === "setup" && (
           <>
             <div className="wizard-title">
-              <h1>Required parameters</h1>
-              <p>{plural(required.length, "parameter")} without a default value. Optional parameters are available in the next step.</p>
+              <h1>Setup</h1>
+              <p>
+                {required.length > 0 && <>{plural(required.length, "parameter")} must be set. </>}
+                Empty fields use the default shown as placeholder. Further options are available in the next step.
+              </p>
             </div>
             {reusedSecrets.length > 0 && (
               <Banner tone="info">Secrets are not stored with runs and must be re-entered: {reusedSecrets.map((k) => <code key={k}>{k}</code>).reduce((a, b) => [a, ", ", b])}.</Banner>
             )}
-            <div className="fields fields-1 wizard-fields">
-              {required.map((p, i) => (
-                <Field key={p.name} param={p} value={values[p.name]} onChange={(v) => set(p.name, v)} autoFocus={i === 0} />
-              ))}
-            </div>
+            {primaryGroups.map(([group, ps], gi) => {
+              const g = GROUPS[group] ?? { title: group, icon: "sliders" };
+              return (
+                <section key={group} className="setup-group">
+                  <div className="eyebrow"><Icon name={g.icon} size={12} /> {g.title}</div>
+                  {g.hint && <p className="dim small setup-hint">{g.hint}</p>}
+                  <div className="fields fields-1 wizard-fields">
+                    {ps.map((p, i) => (
+                      <Field key={p.name} param={p} value={values[p.name]} onChange={(v) => set(p.name, v)} autoFocus={gi === 0 && i === 0} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </>
         )}
 
@@ -293,10 +319,15 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
                     : <a className="btn-link" href="#/connections">Manage</a>}
                 </div>
               )}
-              {required.map((p) => (
+              {primary.map((p) => (
                 <div key={p.name}>
                   <dt className="mono">{p.name}</dt>
-                  <dd>{isSet(values[p.name]) ? <code>{showValue(p)}</code> : <span className="warn-text">missing</span>}</dd>
+                  <dd>
+                    {isSet(values[p.name]) ? <code>{showValue(p)}</code>
+                      : p.required && p.type !== "bool" ? <span className="warn-text">missing</span>
+                      : p.default !== null && p.default !== "" ? <><code>{String(p.default)}</code> <span className="dim small">default</span></>
+                      : <span className="dim small">not set</span>}
+                  </dd>
                   <button type="button" className="btn-link" onClick={() => go("setup")}>Change</button>
                 </div>
               ))}
@@ -304,7 +335,7 @@ export default function NewRun({ useCases, catalogue, onStarted, prefill, initia
                 <dt><label htmlFor="target-label">Target label</label></dt>
                 <dd>
                   <input id="target-label" className="input input-sm" autoComplete="off" spellCheck={false} value={targetLabel}
-                    placeholder={targetAddress(values) ? `optional · defaults to ${targetAddress(values)}` : "optional"}
+                    placeholder={address ? `optional · defaults to ${address}` : "optional"}
                     onChange={(e) => setTargetLabel(e.target.value)} />
                 </dd>
                 <span className="dim small" title="Runs are grouped by target on the dashboard. Set a label when several machines share one address, e.g. behind a proxy.">

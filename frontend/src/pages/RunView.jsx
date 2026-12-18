@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { eventsUrl, stopRun } from "../api.js";
 import { entryFor } from "../catalogue.jsx";
+import { uploadLabel } from "../Field.jsx";
 import { Banner, CopyButton, Empty, Icon, Loading, PageHeader, Spinner, StatusPill } from "../ui.jsx";
 import { LOCALE, cleanConsole, formatDateTime, formatDuration, isActive, plural } from "../util.js";
 import Report, { useReport } from "./Report.jsx";
@@ -505,7 +506,7 @@ export default function RunView({ runId, initialTab, catalogue, onChange, onDupl
               {Object.entries(cfg).map(([k, v]) => (
                 <tr key={k}>
                   <th>{k}</th>
-                  <td>{v === "<secret>" ? <span className="tag tag-muted"><Icon name="key" size={11} /> hidden</span> : String(v)}</td>
+                  <td>{v === "<secret>" ? <span className="tag tag-muted"><Icon name="key" size={11} /> hidden</span> : uploadLabel(v) !== null ? <><Icon name="file" size={11} /> {uploadLabel(v)} <span className="dim small">uploaded</span></> : String(v)}</td>
                 </tr>
               ))}
               <tr><th>run id</th><td>{meta.id}</td></tr>

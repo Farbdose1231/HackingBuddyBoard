@@ -14,6 +14,7 @@ import asyncio
 import fcntl
 import json
 import os
+import shutil
 import signal
 import stat
 import sys
@@ -21,7 +22,8 @@ import time
 import uuid
 from pathlib import Path
 
-from . import config
+from . import config, file_params
+from .uploads import UploadStore
 
 # hackingBuddyGPT only flags some credentials as secret (e.g. not conn.password), so also go by name
 SECRET_WORDS = ("password", "passwd", "api_key", "token", "secret")
@@ -56,8 +58,9 @@ def seal_inherited_sockets() -> None:
 
 
 class RunManager:
-    def __init__(self, runs_dir: Path):
+    def __init__(self, runs_dir: Path, uploads: UploadStore | None = None):
         self.runs_dir = runs_dir
+        self.uploads = uploads or UploadStore(config.UPLOADS_DIR)
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self.procs: dict[str, asyncio.subprocess.Process] = {}
         self.orphans: dict[str, int] = {}  # run id -> pid of runs started by a previous backend process
@@ -155,26 +158,51 @@ class RunManager:
     async def start(self, use_case: str, config_values: dict, schema: dict, connection_id: str | None = None,
                     target_label: str | None = None) -> dict:
         params = {p["name"]: p for p in schema["parameters"]}
+        config_values = dict(config_values)  # mutated below (synthetic file fields are popped out)
         args: list[str] = []
         env = os.environ.copy()
         public_config: dict = {}
-        for key, value in config_values.items():
-            p = params.get(key)
-            if p is None:
-                raise ValueError(f"Unknown parameter '{key}' for use case {use_case}")
-            if value is None or value == "":
-                continue  # unset -> hackingBuddyGPT's own defaults / .env apply
-            value = str(value).lower() if isinstance(value, bool) else str(value)
-            if p["secret"] or any(w in key.lower() for w in SECRET_WORDS):
-                env[key] = value
-                public_config[key] = "<secret>"
-            else:
-                args += [f"--{key}", value]
-                public_config[key] = value
 
         run_id = uuid.uuid4().hex[:12]
         run_dir = self.runs_dir / run_id
         run_dir.mkdir()
+
+        try:
+            # Use cases that read a file from disk: write that file from the UI fields into the run
+            # directory and point the real path parameter at it (see file_params.py).
+            file_params.materialize(use_case, config_values, run_dir, args, public_config)
+
+            for key, value in config_values.items():
+                p = params.get(key)
+                if p is None:
+                    raise ValueError(f"Unknown parameter '{key}' for use case {use_case}")
+                if value is None or value == "":
+                    continue  # unset -> hackingBuddyGPT's own defaults / .env apply
+                value = str(value).lower() if isinstance(value, bool) else str(value)
+                if p.get("choices") and value not in {c["value"] for c in p["choices"]}:
+                    allowed = ", ".join(c["value"] for c in p["choices"])
+                    raise ValueError(f"{key} must be one of: {allowed}")
+                if p.get("upload"):
+                    # an uploaded file: copy it into the run (runs/<id>/files/<param>/) and pass that path;
+                    # the config keeps the upload reference so the run can be duplicated
+                    try:
+                        path = self.uploads.copy_into(value, run_dir / "files" / key,
+                                                      directory=p["upload"].get("directory", False))
+                    except (ValueError, KeyError) as e:
+                        raise ValueError(f"{key} {e}" if isinstance(e, ValueError) else f"{key}: unknown upload")
+                    args += [f"--{key}", str(path)]
+                    public_config[key] = value
+                    continue
+                if p["secret"] or any(w in key.lower() for w in SECRET_WORDS):
+                    env[key] = value
+                    public_config[key] = "<secret>"
+                else:
+                    args += [f"--{key}", value]
+                    public_config[key] = value
+        except ValueError:
+            shutil.rmtree(run_dir, ignore_errors=True)  # nothing was started: don't leave an empty run
+            raise
+
         meta = {
             "id": run_id,
             "use_case": use_case,

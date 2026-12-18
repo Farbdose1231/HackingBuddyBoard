@@ -29,3 +29,8 @@ export const createReport = (id, connection_id) => request(`/api/runs/${id}/repo
 export const reportMarkdownUrl = (id) => `/api/runs/${id}/report.md`;
 export const testConnection = (id, name, values) =>
   request("/api/connections/test", json("POST", { id, name, values }));
+// Upload a file for a path parameter: a new upload, or (with uploadId) one more file of a folder upload.
+export const uploadFile = (file, uploadId) =>
+  request(`/api/uploads${uploadId ? `/${uploadId}` : ""}?name=${encodeURIComponent(file.name)}`, {
+    method: "POST", headers: { "content-type": "application/octet-stream" }, body: file,
+  });
